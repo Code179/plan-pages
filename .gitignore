@@ -1,0 +1,6 @@
+# Nur das Plugin gehört ins Repo. Arbeitsdateien bleiben lokal.
+CLAUDE.md
+beispiel/
+vorbild/
+node_modules/
+.DS_Store
