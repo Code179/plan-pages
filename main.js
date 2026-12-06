@@ -1,6 +1,6 @@
 "use strict";
 
-const { Plugin, Notice, TextFileView, MarkdownView, MarkdownRenderer, Component } = require("obsidian");
+const { Plugin, Notice, TextFileView, MarkdownView, MarkdownRenderer, Component, Menu } = require("obsidian");
 
 const PLAN_VIEW = "plan-pages-view";
 
@@ -25,28 +25,35 @@ const STATUS = {
   x: "erledigt",
   X: "erledigt",
 };
+const ZEICHEN = { offen: " ", arbeit: "/", wartet: "w", erledigt: "x" };
+const NAMEN = { erledigt: "Erledigt", arbeit: "In Arbeit", wartet: "Wartet", offen: "Offen" };
+
+// Aufgabe ganz links (nicht eingerückt), nur mit bekanntem Status.
+const AUFGABE = /^[-*+] \[([ \/wWxX])\]\s+(.*)$/;
+const CODE = /^\s*(```|~~~)/;
 
 function trenneFrontmatter(text) {
   const zeilen = text.replace(/\r\n/g, "\n").split("\n");
   if (zeilen[0]?.trim() === "---") {
     const ende = zeilen.findIndex((z, i) => i > 0 && z.trim() === "---");
-    if (ende > 0) return { fm: zeilen.slice(1, ende), body: zeilen.slice(ende + 1) };
+    if (ende > 0) return { fm: zeilen.slice(1, ende), body: zeilen.slice(ende + 1), versatz: ende + 1 };
   }
-  return { fm: [], body: zeilen };
+  return { fm: [], body: zeilen, versatz: 0 };
 }
 
-// Reste der alten CSS-Lösung entfernen (Kopfzeile, Balken, Zähler in Phasen-Überschriften).
+// Reste der alten CSS-Lösung ausblenden (Kopfzeile, Balken, Zähler in Phasen-Überschriften).
+// Die Zeilen bleiben als Leerzeilen stehen, damit die Zeilennummern zur Datei passen.
 function entferneAltesHtml(zeilen) {
-  return zeilen
-    .filter((z) => !/^\s*<div class="(plan-|pf-)/.test(z))
-    .map((z) => z.replace(/\s*<span class="plan-[^"]*">.*?<\/span>/g, ""));
+  return zeilen.map((z) =>
+    /^\s*<div class="(plan-|pf-)/.test(z) ? "" : z.replace(/\s*<span class="plan-[^"]*">.*?<\/span>/g, "")
+  );
 }
 
 function leseAufgaben(zeilen) {
   const aufgaben = [];
   let imCode = false;
   for (const z of zeilen) {
-    if (/^\s*(```|~~~)/.test(z)) imCode = !imCode;
+    if (CODE.test(z)) imCode = !imCode;
     if (imCode) continue;
     const m = z.match(/^\s*[-*+] \[(.)\]\s+(.*)$/);
     if (!m) continue;
@@ -88,6 +95,77 @@ function teileOben(zeilen) {
   return { oben: zeilen.slice(0, i), unten: zeilen.slice(i) };
 }
 
+// Zerlegt den Rest in normale Markdown-Stücke und Aufgaben-Blöcke (mit Phasen-Überschrift).
+// start = Zeilennummer von zeilen[0] in der Datei.
+function teileInAbschnitte(zeilen, start) {
+  const abschnitte = [];
+  let md = [];
+  const weg = () => {
+    if (md.length) abschnitte.push({ typ: "md", zeilen: md });
+    md = [];
+  };
+  const naechsteNichtLeer = (j) => {
+    while (j < zeilen.length && zeilen[j].trim() === "") j++;
+    return j;
+  };
+
+  let imCode = false;
+  let i = 0;
+  while (i < zeilen.length) {
+    const z = zeilen[i];
+    if (CODE.test(z)) imCode = !imCode;
+
+    if (!imCode) {
+      let titel = null;
+      let j = i;
+      const h = z.match(/^#{2,6}\s+(.*)$/);
+      if (h) {
+        const k = naechsteNichtLeer(i + 1);
+        if (k < zeilen.length && AUFGABE.test(zeilen[k])) {
+          titel = h[1].trim();
+          j = k;
+        }
+      }
+
+      if (titel !== null || AUFGABE.test(z)) {
+        weg();
+        const aufgaben = [];
+        while (j < zeilen.length) {
+          const m = zeilen[j].match(AUFGABE);
+          if (m) {
+            aufgaben.push({ zeile: start + j, status: STATUS[m[1]], text: m[2].trim(), details: [] });
+            j++;
+            continue;
+          }
+          // Eingerückte Zeile unter einer Aufgabe, z. B. "    - Check: ..."
+          if (/^\s+\S/.test(zeilen[j]) && aufgaben.length) {
+            aufgaben[aufgaben.length - 1].details.push(zeilen[j].trim().replace(/^[-*+]\s+/, ""));
+            j++;
+            continue;
+          }
+          // Leerzeile zwischen zwei Aufgaben gehört noch zum Block.
+          if (zeilen[j].trim() === "") {
+            const k = naechsteNichtLeer(j);
+            if (k < zeilen.length && AUFGABE.test(zeilen[k])) {
+              j = k;
+              continue;
+            }
+          }
+          break;
+        }
+        abschnitte.push({ typ: "aufgaben", titel, aufgaben });
+        i = j;
+        continue;
+      }
+    }
+
+    md.push(z);
+    i++;
+  }
+  weg();
+  return abschnitte;
+}
+
 // ---------- Plan-Ansicht ----------
 
 class PlanView extends TextFileView {
@@ -96,6 +174,8 @@ class PlanView extends TextFileView {
     this.plugin = plugin;
     this.inhalt = null;
     this.contentEl.addClass("pp-ansicht");
+    // Phasen, die du selbst auf- oder zugeklappt hast (Titel → offen ja/nein).
+    this.aufgeklappt = new Map();
     this.addAction("pencil", "Bearbeiten", () => this.plugin.zeigeMarkdown(this.leaf));
   }
 
@@ -128,13 +208,17 @@ class PlanView extends TextFileView {
     this.inhalt?.unload();
   }
 
+  md(text, el) {
+    MarkdownRenderer.render(this.app, text, el, this.file?.path ?? "", this.inhalt);
+  }
+
   zeichne() {
-    const pfad = this.file?.path ?? "";
+    const scroll = this.contentEl.scrollTop;
     this.inhalt?.unload();
     this.inhalt = new Component();
     this.inhalt.load();
 
-    const { fm, body } = trenneFrontmatter(this.data ?? "");
+    const { fm, body, versatz } = trenneFrontmatter(this.data ?? "");
     const zeilen = entferneAltesHtml(body);
     const { oben, unten } = teileOben(zeilen);
 
@@ -148,15 +232,25 @@ class PlanView extends TextFileView {
     seite.createDiv({ cls: "pp-kicker", text: teile.join(" · ") });
 
     // Titel und kurze Beschreibung
-    const obenEl = seite.createDiv({ cls: "pp-oben" });
-    MarkdownRenderer.render(this.app, oben.join("\n"), obenEl, pfad, this.inhalt);
+    this.md(oben.join("\n"), seite.createDiv({ cls: "pp-oben" }));
 
     // Fortschritt
     this.zeichneFortschritt(seite, leseAufgaben(zeilen));
 
-    // Alles andere (kommt in den nächsten Schritten in schön)
-    const untenEl = seite.createDiv({ cls: "pp-rest" });
-    MarkdownRenderer.render(this.app, unten.join("\n"), untenEl, pfad, this.inhalt);
+    // Rest: Aufgaben schön, alles andere als normales Markdown
+    const rest = seite.createDiv({ cls: "pp-rest" });
+    const abschnitte = teileInAbschnitte(unten, versatz + oben.length);
+
+    // Die nächste Aufgabe: zuerst "in Arbeit", sonst die erste offene.
+    const alle = abschnitte.filter((a) => a.typ === "aufgaben").flatMap((a) => a.aufgaben);
+    const fokus = alle.find((a) => a.status === "arbeit") ?? alle.find((a) => a.status === "offen");
+
+    for (const a of abschnitte) {
+      if (a.typ === "md") this.md(a.zeilen.join("\n"), rest.createDiv());
+      else this.zeichneAufgaben(rest, a, fokus);
+    }
+
+    this.contentEl.scrollTop = scroll;
   }
 
   zeichneFortschritt(seite, aufgaben) {
@@ -181,12 +275,73 @@ class PlanView extends TextFileView {
     }
 
     const legende = karte.createDiv({ cls: "pp-legende" });
-    const namen = { erledigt: "Erledigt", arbeit: "In Arbeit", wartet: "Wartet", offen: "Offen" };
     for (const s of ["erledigt", "arbeit", "wartet", "offen"]) {
       const eintrag = legende.createSpan({ cls: "pp-legende-eintrag" });
       eintrag.createSpan({ cls: "pp-punkt pp-" + s });
-      eintrag.appendText(`${namen[s]} ${zahl[s]}`);
+      eintrag.appendText(`${NAMEN[s]} ${zahl[s]}`);
     }
+  }
+
+  zeichneAufgaben(rest, abschnitt, fokus) {
+    const { titel, aufgaben } = abschnitt;
+    const fertig = aufgaben.filter((a) => a.status === "erledigt").length;
+    const ganzFertig = fertig === aufgaben.length;
+
+    if (titel !== null) {
+      // Standard: nur die Phase mit der nächsten Aufgabe ist offen. Antippen klappt um.
+      const aktiv = aufgaben.includes(fokus);
+      const offen = this.aufgeklappt.get(titel) ?? aktiv;
+
+      const kopf = rest.createDiv({ cls: ["pp-phase-titel", offen ? "pp-auf" : "pp-zu"] });
+      if (ganzFertig) kopf.addClass("pp-phase-fertig");
+      kopf.createSpan({ cls: "pp-pfeil", text: offen ? "▾" : "▸" });
+      kopf.createSpan({ cls: "pp-phase-name", text: ohneMarkdown(titel) });
+      kopf.createSpan({ cls: "pp-phase-zahl", text: (ganzFertig ? "✓ " : "") + `${fertig} / ${aufgaben.length}` });
+      kopf.addEventListener("click", () => {
+        this.aufgeklappt.set(titel, !offen);
+        this.zeichne();
+      });
+      if (!offen) return;
+    }
+
+    const karte = rest.createDiv({ cls: "pp-phase-karte" });
+    for (const a of aufgaben) {
+      const zeile = karte.createDiv({ cls: ["pp-aufgabe", "pp-" + a.status] });
+      if (a === fokus) zeile.addClass("pp-fokus");
+      const inhalt = zeile.createDiv({ cls: "pp-aufgabe-inhalt" });
+      this.md(a.text, inhalt.createDiv({ cls: "pp-aufgabe-text" }));
+      // Bei Erledigtem keine Check-Zeile mehr, das ist nur Ballast.
+      if (a.status !== "erledigt") {
+        for (const d of a.details) this.md(d, inhalt.createDiv({ cls: "pp-check" }));
+      }
+
+      const schild = zeile.createEl("button", { cls: ["pp-schild", "pp-" + a.status], text: NAMEN[a.status] });
+      schild.addEventListener("click", (e) => {
+        const menu = new Menu();
+        for (const s of ["offen", "arbeit", "wartet", "erledigt"]) {
+          menu.addItem((item) =>
+            item
+              .setTitle(NAMEN[s])
+              .setChecked(s === a.status)
+              .onClick(() => this.setzeStatus(a.zeile, s))
+          );
+        }
+        menu.showAtMouseEvent(e);
+      });
+    }
+  }
+
+  // Schreibt den neuen Status in die Notiz zurück: "- [ ]" → "- [x]" usw.
+  setzeStatus(zeile, status) {
+    const zeilen = this.data.split("\n");
+    const alt = zeilen[zeile];
+    if (alt === undefined) return;
+    const neu = alt.replace(/^(\s*[-*+] \[)[ \/wWxX](\])/, "$1" + ZEICHEN[status] + "$2");
+    if (neu === alt) return;
+    zeilen[zeile] = neu;
+    this.data = zeilen.join("\n");
+    this.requestSave();
+    this.zeichne();
   }
 }
 
@@ -200,11 +355,7 @@ module.exports = class PlanPagesPlugin extends Plugin {
     this.registerView(PLAN_VIEW, (leaf) => new PlanView(leaf, this));
 
     // Plan-Notiz geöffnet → automatisch Plan-Ansicht.
-    this.registerEvent(
-      this.app.workspace.on("file-open", (datei) => {
-        window.setTimeout(() => this.pruefeAlleTabs(), 0);
-      })
-    );
+    this.registerEvent(this.app.workspace.on("file-open", () => window.setTimeout(() => this.pruefeAlleTabs(), 0)));
     this.registerEvent(this.app.metadataCache.on("changed", () => this.pruefeAlleTabs(false)));
     this.app.workspace.onLayoutReady(() => this.pruefeAlleTabs());
 
@@ -217,12 +368,13 @@ module.exports = class PlanPagesPlugin extends Plugin {
       },
     });
 
+    // Nur bei Plan-Notizen verfügbar.
     this.addCommand({
       id: "plan-ansicht",
       name: "Plan-Ansicht öffnen",
       checkCallback: (pruefen) => {
         const view = this.app.workspace.getActiveViewOfType(MarkdownView);
-        if (!view?.file) return false;
+        if (!view?.file || !istPlanNotiz(this.app, view.file)) return false;
         if (!pruefen) this.zeigePlan(view.leaf);
         return true;
       },
@@ -243,7 +395,10 @@ module.exports = class PlanPagesPlugin extends Plugin {
       const view = leaf.view;
       if (!(view instanceof MarkdownView) || !istPlanNotiz(this.app, view.file)) return;
       if (!view.ppKnopf) {
-        view.ppKnopf = view.addAction("layout-list", "Plan-Ansicht", () => this.zeigePlan(view.leaf));
+        view.ppKnopf = view.addAction("layout-list", "Plan-Ansicht", () => {
+          if (istPlanNotiz(this.app, view.file)) this.zeigePlan(view.leaf);
+          else new Notice("Das ist keine Plan-Notiz.");
+        });
       }
       if (umschalten && !this.imEditor.has(view.file.path)) this.zeigePlan(leaf, false);
     });
