@@ -1,1 +1,148 @@
-/* Plan Pages – Aussehen kommt in einem späteren Schritt. */
+/* Plan Pages – Aussehen wie die Vorbild-Bilder */
+
+.pp-seite {
+  --pp-gruen: #5fcf8f;
+  --pp-gelb: #f0b44c;
+  --pp-rot: #ee7b6c;
+  --pp-grau: var(--text-faint);
+  --pp-rand: var(--background-modifier-border);
+  --pp-karte: var(--background-secondary);
+  max-width: 920px;
+  margin: 0 auto;
+  padding: 40px 32px 80px;
+  font-size: 1.05em;
+  line-height: 1.55;
+}
+
+/* Kopfzeile */
+.pp-kicker {
+  font-family: var(--font-monospace);
+  font-size: 0.78em;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin-bottom: 12px;
+}
+
+/* Titel und Beschreibung */
+.pp-oben h1 {
+  font-size: 2.6em;
+  line-height: 1.12;
+  font-weight: 700;
+  margin: 0 0 20px;
+}
+.pp-oben p {
+  font-size: 1.12em;
+  color: var(--text-normal);
+  margin: 0 0 28px;
+}
+
+/* Fortschritts-Karte */
+.pp-fortschritt {
+  background: var(--pp-karte);
+  border: 1px solid var(--pp-rand);
+  border-radius: 14px;
+  padding: 24px 28px;
+  margin-bottom: 24px;
+}
+.pp-fortschritt-kopf {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px 24px;
+  margin-bottom: 16px;
+}
+.pp-fortschritt-titel {
+  font-size: 1.35em;
+  font-weight: 700;
+}
+.pp-naechstes {
+  color: var(--text-muted);
+}
+.pp-balken {
+  display: flex;
+  height: 10px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--background-modifier-hover);
+  margin-bottom: 16px;
+}
+.pp-balken-teil.pp-erledigt { background: var(--pp-gruen); }
+.pp-balken-teil.pp-arbeit { background: var(--pp-gelb); }
+.pp-balken-teil.pp-wartet { background: var(--pp-rot); }
+.pp-legende {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+}
+.pp-legende-eintrag {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.pp-punkt {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: inline-block;
+}
+.pp-punkt.pp-erledigt { background: var(--pp-gruen); }
+.pp-punkt.pp-arbeit { background: var(--pp-gelb); }
+.pp-punkt.pp-wartet { background: var(--pp-rot); }
+.pp-punkt.pp-offen { background: var(--pp-grau); }
+
+/* Tabellen: ruhig, runde Ecken */
+.pp-seite table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 1px solid var(--pp-rand);
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--pp-karte);
+  margin: 0 0 32px;
+}
+.pp-seite th,
+.pp-seite td {
+  border: none;
+  text-align: left;
+  vertical-align: top;
+  padding: 14px 20px;
+}
+.pp-seite th {
+  font-family: var(--font-monospace);
+  font-size: 0.8em;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  background: transparent;
+}
+.pp-seite td {
+  border-top: 1px solid var(--pp-rand);
+}
+.pp-seite td:first-child {
+  font-weight: 650;
+}
+.pp-seite tr:hover td {
+  background: transparent;
+}
+
+/* Überschriften im Rest */
+.pp-rest h2 {
+  font-size: 1.6em;
+  margin: 40px 0 16px;
+}
+.pp-rest h3 {
+  font-size: 1.1em;
+  margin: 24px 0 12px;
+}
+
+/* Handy: weniger Rand */
+@media (max-width: 600px) {
+  .pp-seite { padding: 24px 16px 60px; }
+  .pp-oben h1 { font-size: 2em; }
+  .pp-fortschritt { padding: 18px; }
+  .pp-seite th, .pp-seite td { padding: 12px 14px; }
+}
