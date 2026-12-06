@@ -95,6 +95,7 @@ class PlanView extends TextFileView {
     super(leaf);
     this.plugin = plugin;
     this.inhalt = null;
+    this.contentEl.addClass("pp-ansicht");
     this.addAction("pencil", "Bearbeiten", () => this.plugin.zeigeMarkdown(this.leaf));
   }
 

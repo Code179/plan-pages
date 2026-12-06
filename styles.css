@@ -1,5 +1,12 @@
 /* Plan Pages – Aussehen wie die Vorbild-Bilder */
 
+/* Rahmen der Ansicht: nie seitlich verschiebbar */
+.pp-ansicht {
+  padding: 0 !important;
+  overflow-x: hidden;
+}
+
+/* Breite und Ränder wie eine normale Obsidian-Notiz */
 .pp-seite {
   --pp-gruen: #5fcf8f;
   --pp-gelb: #f0b44c;
@@ -7,11 +14,18 @@
   --pp-grau: var(--text-faint);
   --pp-rand: var(--background-modifier-border);
   --pp-karte: var(--background-secondary);
-  max-width: 920px;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: calc(var(--file-line-width, 700px) + 2 * var(--file-margins, 32px));
   margin: 0 auto;
-  padding: 40px 32px 80px;
-  font-size: 1.05em;
+  padding: var(--file-margins, 32px);
+  padding-bottom: 80px;
   line-height: 1.55;
+  overflow-wrap: break-word;
+}
+.pp-seite th,
+.pp-seite td {
+  overflow-wrap: anywhere;
 }
 
 /* Kopfzeile */
@@ -141,7 +155,6 @@
 
 /* Handy: weniger Rand */
 @media (max-width: 600px) {
-  .pp-seite { padding: 24px 16px 60px; }
   .pp-oben h1 { font-size: 2em; }
   .pp-fortschritt { padding: 18px; }
   .pp-seite th, .pp-seite td { padding: 12px 14px; }
