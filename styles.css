@@ -139,10 +139,94 @@
   margin: 24px 0 12px;
 }
 
+/* Aufgaben nach Phasen */
+.pp-phase-titel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  font-size: 1.15em;
+  font-weight: 700;
+  margin: 28px 0 12px;
+}
+.pp-phase-zahl {
+  font-family: var(--font-monospace);
+  font-size: 0.8em;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+.pp-phase-karte {
+  border: 1px solid var(--pp-rand);
+  border-radius: 14px;
+  background: var(--pp-karte);
+  overflow: hidden;
+  margin-bottom: 8px;
+}
+.pp-aufgabe {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 18px 22px;
+}
+.pp-aufgabe + .pp-aufgabe {
+  border-top: 1px solid var(--pp-rand);
+}
+.pp-aufgabe-inhalt {
+  flex: 1;
+  min-width: 0;
+}
+.pp-aufgabe-inhalt p {
+  margin: 0;
+}
+.pp-aufgabe-text {
+  font-size: 1.05em;
+  font-weight: 650;
+  padding-top: 3px;
+}
+.pp-aufgabe.pp-erledigt .pp-aufgabe-text {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+.pp-check {
+  margin-top: 10px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--background-modifier-hover);
+  font-size: 0.95em;
+}
+
+/* Status-Schild rechts */
+.pp-seite button.pp-schild {
+  flex-shrink: 0;
+  height: auto;
+  padding: 6px 14px;
+  border: none;
+  border-radius: 999px;
+  box-shadow: none;
+  font-size: 0.9em;
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.pp-seite button.pp-schild.pp-erledigt { color: var(--pp-gruen); background: rgba(95, 207, 143, 0.15); }
+.pp-seite button.pp-schild.pp-arbeit { color: var(--pp-gelb); background: rgba(240, 180, 76, 0.15); }
+.pp-seite button.pp-schild.pp-wartet { color: var(--pp-rot); background: rgba(238, 123, 108, 0.15); }
+.pp-seite button.pp-schild.pp-offen { color: var(--text-muted); background: var(--background-modifier-hover); }
+
+/* Entscheidungen: Datum (3. Spalte) klein, grau, nicht umbrechen */
+.pp-rest th:nth-child(3):last-child,
+.pp-rest td:nth-child(3):last-child {
+  font-family: var(--font-monospace);
+  font-size: 0.88em;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
 /* Handy: weniger Rand */
 @media (max-width: 600px) {
   .pp-seite { padding: 24px 16px 60px; }
   .pp-oben h1 { font-size: 2em; }
   .pp-fortschritt { padding: 18px; }
   .pp-seite th, .pp-seite td { padding: 12px 14px; }
+  .pp-aufgabe { padding: 14px 16px; gap: 10px; }
 }
