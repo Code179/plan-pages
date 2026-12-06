@@ -264,18 +264,6 @@
   padding-top: 12px;
   padding-bottom: 12px;
 }
-/* Die nächste Aufgabe springt ins Auge */
-.pp-aufgabe.pp-fokus {
-  box-shadow: inset 4px 0 0 var(--interactive-accent);
-  background: var(--background-modifier-hover);
-}
-.pp-aufgabe.pp-fokus.pp-arbeit {
-  box-shadow: inset 4px 0 0 var(--pp-gelb);
-}
-.pp-aufgabe.pp-fokus .pp-check {
-  background: var(--background-primary);
-}
-
 /* Handy: weniger Rand */
 @media (max-width: 600px) {
   .pp-oben h1 { font-size: 2em; }

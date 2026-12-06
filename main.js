@@ -307,7 +307,6 @@ class PlanView extends TextFileView {
     const karte = rest.createDiv({ cls: "pp-phase-karte" });
     for (const a of aufgaben) {
       const zeile = karte.createDiv({ cls: ["pp-aufgabe", "pp-" + a.status] });
-      if (a === fokus) zeile.addClass("pp-fokus");
       const inhalt = zeile.createDiv({ cls: "pp-aufgabe-inhalt" });
       this.md(a.text, inhalt.createDiv({ cls: "pp-aufgabe-text" }));
       // Bei Erledigtem keine Check-Zeile mehr, das ist nur Ballast.
